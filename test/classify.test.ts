@@ -21,6 +21,8 @@ test("quota walls are still recognised, including reset hints that carry a time"
     "Come back later: try again in 7 days",
     "Come back later: try again at 3pm",
     "5-hour limit reached ∙ resets 3pm",
+    // Claude's weekly cap, word for word from planner logs: the router retried it every tick for 33 hours
+    "You've hit your weekly limit · resets Nov 29 at 3am (Asia/Shanghai)",
     "429 Too Many Requests",
     "Your credit balance is too low to access the API",
     "The server is overloaded",

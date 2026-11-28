@@ -9,7 +9,7 @@ import {
 import { claudeDisallowed } from "./gates";
 import { channelPrompt } from "./channels";
 import { claudeMcpConfig, codexMcpLaunch, mcpServers, usableMcp, withOAuth } from "../app/mcp-servers";
-import { claudeAuthArgs } from "./accounts";
+import { claudeAuthArgs, classify, quotaCooldownUntil } from "./accounts";
 import { sharedSecrets } from "./secrets";
 
 export type Result = {
@@ -481,11 +481,15 @@ const ROUTERS = [
   { cli: "cursor", model: "" },
 ];
 
+/** Router CLIs out of quota → when to try them again: without this the planner re-asks a capped CLI every tick. */
+const routerCooldown = new Map<string, number>();
+
 /** One quick structured call for routing (the fastest model available); null when none answered. */
 export async function quickAsk(prompt: string, cfg: Cfg, logFile: string): Promise<any> {
   const own = cfg.router?.cli ? [{ cli: String(cfg.router.cli), model: String(cfg.router.model ?? "") }] : [];
   for (const r of [...own, ...ROUTERS.filter((x) => x.cli !== own[0]?.cli)]) {
     if (!cliExecutable(r.cli) && !Bun.which(r.cli)) continue;
+    if ((routerCooldown.get(r.cli) ?? 0) > Date.now()) continue;
     const cmd = r.cli === "claude"
       ? ["claude", "-p", "--output-format", "text", "--tools", "", "--strict-mcp-config", ...(r.model ? ["--model", r.model] : [])]
       : r.cli === "cursor"
@@ -502,6 +506,7 @@ export async function quickAsk(prompt: string, cfg: Cfg, logFile: string): Promi
     clearTimeout(timer);
     mkdirSync(P("logs", "runs"), { recursive: true });
     writeFileSync(logFile, `${r.cli} ${r.model}\n${out}`);
+    if (classify(out) === "quota") { routerCooldown.set(r.cli, Date.parse(quotaCooldownUntil(undefined, out))); continue; }
     const m = [...out.matchAll(/```json\s*(\{[\s\S]*?\})\s*```/g)].pop() ?? out.match(/(\{[\s\S]*\})/);
     try { return JSON.parse(m![1]); } catch {}
   }
